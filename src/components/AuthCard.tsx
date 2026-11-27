@@ -1,0 +1,87 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable/index";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useT } from "@/lib/i18n";
+
+const G = (
+  <svg aria-hidden="true" width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+);
+
+export function AuthCard({ defaultMode = "in" }: { defaultMode?: "in" | "up" }) {
+  const { t } = useT();
+  const [mode, setMode] = useState<"in" | "up">(defaultMode);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    if (mode === "up") {
+      const { data, error } = await supabase.auth.signUp({
+        email, password,
+        options: { emailRedirectTo: window.location.href, data: { display_name: name } },
+      });
+      if (error) toast.error(error.message);
+      else if (!data.session) setSentTo(email);
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) toast.error(error.message);
+    }
+    setBusy(false);
+  }
+
+  async function google() {
+    const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+    if (r.error) toast.error(t("auth.googleFailed"));
+  }
+
+  if (sentTo) {
+    return (
+      <div className="w-full max-w-sm rounded-2xl bg-card p-6 shadow-soft">
+        <h2 className="text-2xl font-bold">{t("auth.checkEmail")}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {t(typeof window !== "undefined" && window.location.pathname.startsWith("/join/") ? "auth.sentToJoin" : "auth.sentTo", { email: sentTo })}
+        </p>
+        <p className="mt-3 text-xs text-muted-foreground">{t("auth.spam")}</p>
+        <Button variant="outline" className="mt-5 w-full" onClick={() => { setSentTo(null); setMode("in"); }}>
+          {t("auth.confirmed")}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-sm rounded-2xl bg-card p-6 shadow-soft">
+      <h2 className="text-2xl font-bold">{mode === "in" ? t("auth.welcomeBack") : t("auth.joinCircle")}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{t("auth.sub")}</p>
+      <Button type="button" variant="outline" className="mt-5 w-full gap-2.5 bg-card" onClick={google}>
+        {G} {t("auth.google")}
+      </Button>
+      <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />{t("auth.or")}<span className="h-px flex-1 bg-border" />
+      </div>
+      <form onSubmit={submit} className="space-y-3">
+        {mode === "up" && (
+          <div className="space-y-1.5"><Label htmlFor="n">{t("auth.name")}</Label>
+            <Input id="n" required value={name} onChange={(e) => setName(e.target.value)} /></div>
+        )}
+        <div className="space-y-1.5"><Label htmlFor="e">{t("auth.email")}</Label>
+          <Input id="e" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+        <div className="space-y-1.5"><Label htmlFor="p">{t("auth.password")}</Label>
+          <Input id="p" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+        <Button type="submit" className="w-full" disabled={busy}>{mode === "in" ? t("auth.signIn") : t("auth.createAccount")}</Button>
+      </form>
+      <button type="button" className="mt-4 w-full text-sm text-primary underline-offset-4 hover:underline"
+        onClick={() => setMode(mode === "in" ? "up" : "in")}>
+        {mode === "in" ? t("auth.toUp") : t("auth.toIn")}
+      </button>
+    </div>
+  );
+}
